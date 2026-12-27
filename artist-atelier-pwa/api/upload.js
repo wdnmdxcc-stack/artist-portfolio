@@ -48,7 +48,8 @@ export async function POST(request) {
       cacheControlMaxAge: 31536000
     });
 
-    return jsonResponse({ ok: true, url: blob.url });
+    const proxyUrl = `/api/image?path=${encodeURIComponent(blob.pathname || filename)}`;
+    return jsonResponse({ ok: true, url: proxyUrl, blobUrl: blob.url });
   } catch (err) {
     console.error("POST /api/upload error:", err);
     return jsonResponse({ error: "图片上传云端失败" }, 500);

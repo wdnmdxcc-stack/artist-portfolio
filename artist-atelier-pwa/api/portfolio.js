@@ -4,6 +4,7 @@ import {
   decryptPrivateJson,
   encryptPrivateJson,
   getEditKeyFromRequest,
+  hasBlobStore,
   isServerConfigured,
   jsonResponse,
   verifySecretKey
@@ -12,6 +13,34 @@ import {
 const { put, list } = blobSdk;
 const PUBLIC_BLOB_PATH = "atelier/public.json";
 const PRIVATE_BLOB_PATH = "atelier/private.enc.json";
+
+// Rewrite legacy *.blob.vercel-storage.com image URLs to same-domain /api/image proxy for China access
+function rewriteBlobImageUrl(url) {
+  if (typeof url !== "string") return url;
+  const m = url.match(/https?:\/\/[^/]*blob\.vercel-storage\.com\/(atelier\/images\/[^?#]+)/i);
+  if (!m) return url;
+  return `/api/image?path=${encodeURIComponent(decodeURIComponent(m[1]))}`;
+}
+
+function normalizeImageUrls(data) {
+  if (!data || typeof data !== "object") return data;
+  if (data.profile && data.profile.avatar) {
+    data.profile.avatar = rewriteBlobImageUrl(data.profile.avatar);
+  }
+  if (Array.isArray(data.artworks)) {
+    data.artworks.forEach((art) => {
+      if (art.image) art.image = rewriteBlobImageUrl(art.image);
+      if (Array.isArray(art.detailImages)) {
+        art.detailImages = art.detailImages.map((item) => {
+          if (typeof item === "string") return rewriteBlobImageUrl(item);
+          if (item && item.src) return { ...item, src: rewriteBlobImageUrl(item.src) };
+          return item;
+        });
+      }
+    });
+  }
+  return data;
+}
 
 async function readBlobText(pathname) {
   try {
@@ -38,7 +67,7 @@ async function readBlobText(pathname) {
 
 export async function GET(request) {
   try {
-    if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    if (!hasBlobStore()) {
       return jsonResponse({ data: null, initialized: false, configured: false });
     }
 
@@ -52,12 +81,12 @@ export async function GET(request) {
       }
       const encText = await readBlobText(PRIVATE_BLOB_PATH);
       if (encText) {
-        const data = decryptPrivateJson(encText, process.env.ATELIER_EDIT_KEY);
+        const data = normalizeImageUrls(decryptPrivateJson(encText, process.env.ATELIER_EDIT_KEY));
         return jsonResponse({ data, initialized: true, scope: "private" });
       }
       const pubText = await readBlobText(PUBLIC_BLOB_PATH);
       if (pubText) {
-        return jsonResponse({ data: JSON.parse(pubText), initialized: true, scope: "public" });
+        return jsonResponse({ data: normalizeImageUrls(JSON.parse(pubText)), initialized: true, scope: "public" });
       }
       return jsonResponse({ data: null, initialized: false, scope: "private" });
     }
@@ -66,7 +95,7 @@ export async function GET(request) {
     if (!pubText) {
       return jsonResponse({ data: null, initialized: false, scope: "public" });
     }
-    return jsonResponse({ data: JSON.parse(pubText), initialized: true, scope: "public" });
+    return jsonResponse({ data: normalizeImageUrls(JSON.parse(pubText)), initialized: true, scope: "public" });
   } catch (err) {
     console.error("GET /api/portfolio error:", err);
     return jsonResponse({ error: "读取云端作品数据失败" }, 500);
