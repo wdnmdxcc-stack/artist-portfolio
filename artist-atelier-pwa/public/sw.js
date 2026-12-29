@@ -3,7 +3,7 @@
  * - Never caches /api/* so live portfolio updates always show immediately.
  * - Caches static shell and viewed artwork images so interview demos stay smooth even on weak Wi-Fi.
  */
-const CACHE_NAME = "atelier-pwa-v1";
+const CACHE_NAME = "atelier-pwa-v2";
 const SHELL_ASSETS = [
   "/",
   "/index.html",

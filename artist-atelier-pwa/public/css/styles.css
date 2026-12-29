@@ -282,6 +282,45 @@ main#app-main {
   width: 100%;
 }
 
+.gallery-boot-loader {
+  min-height: 68vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  color: var(--ink-muted);
+}
+
+.boot-loader-line {
+  width: 56px;
+  height: 1px;
+  background: var(--border-strong);
+  position: relative;
+  overflow: hidden;
+}
+
+.boot-loader-line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ink-primary);
+  transform: translateX(-100%);
+  animation: bootSlide 1.3s ease-in-out infinite;
+}
+
+.boot-loader-text {
+  font-size: 11px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+
+@keyframes bootSlide {
+  0% { transform: translateX(-100%); }
+  50% { transform: translateX(0%); }
+  100% { transform: translateX(100%); }
+}
+
 .container {
   max-width: var(--max-width);
   margin: 0 auto;

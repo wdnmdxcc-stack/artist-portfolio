@@ -91,14 +91,52 @@
     document.body.removeChild(ta);
   }
 
+  const PUBLIC_CACHE_KEY = "atelier_public_cache_v1";
+
+  function loadPublicCache() {
+    try {
+      const raw = localStorage.getItem(PUBLIC_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.profile && Array.isArray(parsed.artworks) ? parsed : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function savePublicCache(data) {
+    try {
+      if (!data || !data.profile || !Array.isArray(data.artworks)) return;
+      // Cache sanitized public copy only (never store private notes in public cache)
+      const sanitized = {
+        updatedAt: data.updatedAt,
+        settings: { showCatalogNumbers: data.settings ? data.settings.showCatalogNumbers !== false : true },
+        profile: data.profile,
+        series: data.series || [],
+        artworks: data.artworks
+          .filter((a) => a.isPublic !== false)
+          .map((a) => {
+            const copy = Object.assign({}, a);
+            delete copy.privateArchive;
+            return copy;
+          })
+      };
+      localStorage.setItem(PUBLIC_CACHE_KEY, JSON.stringify(sanitized));
+    } catch (err) {
+      // ignore quota errors
+    }
+  }
+
   async function persist(silent = false) {
     await Storage.savePortfolio(state.data);
+    savePublicCache(state.data);
     if (state.serverStatus.available && state.isEditorUnlocked && state.editKey) {
       state.cloudSyncing = true;
       if (state.route === "studio") renderMain();
       try {
         await Server.savePortfolioToServer(state.editKey, state.data);
         await Storage.savePortfolio(state.data);
+        savePublicCache(state.data);
         if (!silent) toast("已保存并实时同步至线上作品集");
       } catch (err) {
         toast(err.message || "云端保存失败，请检查网络或重新输入密钥");
@@ -141,11 +179,9 @@
   }
 
   function navigate(route, options = {}) {
-    if (!state.data && window.ATELIER_DEFAULT_DATA) {
-      state.data = JSON.parse(JSON.stringify(window.ATELIER_DEFAULT_DATA));
-    }
     state.route = route;
     state.mobileMenuOpen = false;
+    if (!state.data) return;
     renderAll();
 
     try {
@@ -582,9 +618,7 @@
     const target = e.target && e.target.closest ? e.target.closest("[data-action]") : null;
     if (!target) return;
 
-    if (!state.data && window.ATELIER_DEFAULT_DATA) {
-      state.data = JSON.parse(JSON.stringify(window.ATELIER_DEFAULT_DATA));
-    }
+    if (!state.data) return;
 
     const action = target.dataset.action;
     try {
@@ -963,24 +997,51 @@
   });
 
   async function init() {
-    // Immediate first render from embedded defaults
-    state.data = JSON.parse(JSON.stringify(window.ATELIER_DEFAULT_DATA));
     const initialHash = (window.location.hash || "#home").replace("#", "");
     if (["home", "works", "about", "studio"].includes(initialHash)) {
       state.route = initialHash;
     }
-    renderAll();
 
     // Register PWA Service Worker
     if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
 
-    // Check if running on Vercel server backend
-    state.serverStatus = await Server.checkServerStatus();
+    // On repeat visits, paint cached real portfolio immediately (0ms, zero demo flash!)
+    // On first visit, keep the clean museum loading curtain until real cloud data arrives.
+    const cachedPublic = loadPublicCache();
+    if (cachedPublic) {
+      state.data = cachedPublic;
+      renderAll();
+    }
+
+    // Local file:// fallback
+    if (window.location.protocol === "file:") {
+      state.isEditorUnlocked = true;
+      const localData = await Storage.loadPortfolio();
+      state.data =
+        localData && localData.profile && Array.isArray(localData.artworks)
+          ? localData
+          : JSON.parse(JSON.stringify(window.ATELIER_DEFAULT_DATA));
+      renderAll();
+      return;
+    }
+
+    // Fetch server status and live public portfolio in PARALLEL (eliminates 2-step waterfall!)
+    const savedKey = Server.getStoredKey();
+    const [status, pubData] = await Promise.all([
+      Server.checkServerStatus(),
+      Server.fetchPublicPortfolio().catch(() => null)
+    ]);
+    state.serverStatus = status;
 
     if (state.serverStatus.available) {
-      const savedKey = Server.getStoredKey();
+      if (pubData && pubData.profile && Array.isArray(pubData.artworks)) {
+        state.data = pubData;
+        savePublicCache(pubData);
+        renderAll();
+      }
+
       if (savedKey) {
         try {
           await Server.verifyKey(savedKey);
@@ -989,6 +1050,7 @@
           const privData = await Server.fetchPrivatePortfolio(savedKey);
           if (privData && privData.profile && Array.isArray(privData.artworks)) {
             state.data = privData;
+            savePublicCache(privData);
           }
         } catch (err) {
           Server.clearKey();
@@ -996,20 +1058,19 @@
           state.isEditorUnlocked = false;
         }
       }
-      if (!state.isEditorUnlocked) {
-        const pubData = await Server.fetchPublicPortfolio().catch(() => null);
-        if (pubData && pubData.profile && Array.isArray(pubData.artworks)) {
-          state.data = pubData;
-        }
+
+      // Only fall back to built-in demo data if the cloud store has never been saved yet
+      if (!state.data) {
+        state.data = JSON.parse(JSON.stringify(window.ATELIER_DEFAULT_DATA));
       }
       renderAll();
     } else {
-      // Offline / local fallback
       state.isEditorUnlocked = true;
       const localData = await Storage.loadPortfolio();
-      if (localData && localData.profile && Array.isArray(localData.artworks)) {
-        state.data = localData;
-      }
+      state.data =
+        localData && localData.profile && Array.isArray(localData.artworks)
+          ? localData
+          : JSON.parse(JSON.stringify(window.ATELIER_DEFAULT_DATA));
       renderAll();
     }
   }
