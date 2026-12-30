@@ -16,6 +16,8 @@
     editKey: "",
     isEditorUnlocked: false,
     cloudSyncing: false,
+    optimizingThumbs: false,
+    optimizingProgress: "",
     deferredInstallPrompt: null,
     mobileMenuOpen: false,
     filters: {
@@ -98,7 +100,13 @@
       const raw = localStorage.getItem(PUBLIC_CACHE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      return parsed && parsed.profile && Array.isArray(parsed.artworks) ? parsed : null;
+      if (!parsed || !parsed.profile || !Array.isArray(parsed.artworks)) return null;
+      // Discard any legacy demo cache so "林屿" can never flash from old storage
+      if (parsed.profile.nameZh === "林屿" && parsed.profile.nameEn === "LIN YU") {
+        localStorage.removeItem(PUBLIC_CACHE_KEY);
+        return null;
+      }
+      return parsed;
     } catch (err) {
       return null;
     }
@@ -515,10 +523,11 @@
         if (!file) return;
         syncArtworkDraftFromForm();
         try {
-          const result = await Storage.processImageFile(file, 1900, 0.87);
+          const result = await Storage.processImageFile(file, 1600, 0.84, 760);
           state.modal.draft.image = result.dataUrl;
+          state.modal.draft.thumb = result.thumbDataUrl || "";
           renderOverlays();
-          toast(`主图已载入（${result.width}×${result.height}px，约 ${result.sizeKB} KB）`);
+          toast(`主图已优化（高清 ${result.sizeKB} KB · 缩略图 ${result.thumbSizeKB || 0} KB）`);
         } catch (err) {
           toast(err.message || "主图读取失败");
         }
@@ -790,6 +799,37 @@
       if (action === "studio-tab") {
         state.studioTab = target.dataset.tab;
         renderMain();
+        return;
+      }
+
+      if (action === "optimize-thumbs") {
+        if (state.optimizingThumbs) return;
+        const targets = (state.data.artworks || []).filter((a) => a.image && !a.thumb);
+        if (!targets.length) {
+          toast("全部作品均已完成加载加速");
+          return;
+        }
+        state.optimizingThumbs = true;
+        let doneCount = 0;
+        for (let i = 0; i < targets.length; i++) {
+          const art = targets[i];
+          state.optimizingProgress = `正在优化 ${i + 1} / ${targets.length}…`;
+          renderMain();
+          try {
+            const thumbRes = await Storage.createThumbFromUrl(art.image, 760, 0.78);
+            art.thumb = thumbRes.dataUrl;
+            doneCount++;
+          } catch (err) {
+            console.warn("Thumb optimize skipped for", art.id, err);
+          }
+        }
+        state.optimizingProgress = "正在上传至云端…";
+        renderMain();
+        await persist(true);
+        state.optimizingThumbs = false;
+        state.optimizingProgress = "";
+        renderAll();
+        toast(`已完成 ${doneCount} 件作品的极速缩略图优化，画廊打开将明显变快！`);
         return;
       }
 

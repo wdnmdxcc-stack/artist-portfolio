@@ -31,7 +31,9 @@ export async function GET(request) {
         status: 200,
         headers: {
           "Content-Type": (result.blob && result.blob.contentType) || mimeFromPath(pathname),
-          "Cache-Control": "public, max-age=31536000, immutable"
+          "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable",
+          "CDN-Cache-Control": "public, max-age=31536000, immutable",
+          "Vercel-CDN-Cache-Control": "public, max-age=31536000, immutable"
         }
       });
     }
@@ -51,7 +53,9 @@ export async function GET(request) {
       status: 200,
       headers: {
         "Content-Type": upstream.headers.get("content-type") || mimeFromPath(pathname),
-        "Cache-Control": "public, max-age=31536000, immutable"
+        "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable",
+        "CDN-Cache-Control": "public, max-age=31536000, immutable",
+        "Vercel-CDN-Cache-Control": "public, max-age=31536000, immutable"
       }
     });
   } catch (err) {

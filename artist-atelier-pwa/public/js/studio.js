@@ -144,7 +144,7 @@
           <tr class="${art.isPublic === false ? "archive-row-private" : ""}">
             <td>
               <div class="catalogue-thumb" style="cursor:pointer;" data-action="open-lightbox" data-id="${esc(art.id)}" title="预览作品">
-                <img src="${esc(art.image)}" alt="${esc(art.title)}" />
+                <img src="${esc(art.thumb || art.image)}" alt="${esc(art.title)}" loading="lazy" decoding="async" />
               </div>
             </td>
             <td>
@@ -190,7 +190,22 @@
       })
       .join("");
 
+    const missingThumbCount = all.filter((a) => a.image && !a.thumb).length;
+    const optimizeBanner = missingThumbCount > 0
+      ? `
+        <div style="padding:14px 20px;background:var(--bg-paper);border:1px solid var(--border-strong);margin-bottom:20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+          <div style="font-size:13.5px;color:var(--ink-secondary);">
+            检测到 <strong>${missingThumbCount}</strong> 件早期上传的作品尚无极速缩略图。点击右侧按钮可自动生成轻量展示图（约 40KB/张，<strong>不影响看图室高清原图</strong>），画廊加载速度可提升 5–10 倍。
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" data-action="optimize-thumbs" ${state.optimizingThumbs ? "disabled" : ""}>
+            ${state.optimizingThumbs ? esc(state.optimizingProgress || "正在优化…") : `一键加速已有 ${missingThumbCount} 件作品`}
+          </button>
+        </div>
+      `
+      : "";
+
     return `
+      ${optimizeBanner}
       <div class="stats-row">
         <div class="stat-card">
           <span class="stat-card-num">${all.length}</span>

@@ -30,6 +30,7 @@ function normalizeImageUrls(data) {
   if (Array.isArray(data.artworks)) {
     data.artworks.forEach((art) => {
       if (art.image) art.image = rewriteBlobImageUrl(art.image);
+      if (art.thumb) art.thumb = rewriteBlobImageUrl(art.thumb);
       if (Array.isArray(art.detailImages)) {
         art.detailImages = art.detailImages.map((item) => {
           if (typeof item === "string") return rewriteBlobImageUrl(item);
@@ -95,7 +96,16 @@ export async function GET(request) {
     if (!pubText) {
       return jsonResponse({ data: null, initialized: false, scope: "public" });
     }
-    return jsonResponse({ data: normalizeImageUrls(JSON.parse(pubText)), initialized: true, scope: "public" });
+    const normalized = normalizeImageUrls(JSON.parse(pubText));
+    return new Response(JSON.stringify({ data: normalized, initialized: true, scope: "public" }), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=0, s-maxage=20, stale-while-revalidate=3600",
+        "CDN-Cache-Control": "public, s-maxage=20, stale-while-revalidate=3600",
+        "Vercel-CDN-Cache-Control": "public, s-maxage=20, stale-while-revalidate=3600"
+      }
+    });
   } catch (err) {
     console.error("GET /api/portfolio error:", err);
     return jsonResponse({ error: "读取云端作品数据失败" }, 500);

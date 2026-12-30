@@ -156,10 +156,50 @@
     return fresh;
   }
 
+  let _webpSupported = null;
+  function supportsWebpEncode() {
+    if (_webpSupported !== null) return _webpSupported;
+    try {
+      const c = document.createElement("canvas");
+      c.width = 2;
+      c.height = 2;
+      _webpSupported = c.toDataURL("image/webp").startsWith("data:image/webp");
+    } catch (err) {
+      _webpSupported = false;
+    }
+    return _webpSupported;
+  }
+
+  function encodeImageCanvas(img, maxDimension, quality) {
+    let width = img.naturalWidth || img.width;
+    let height = img.naturalHeight || img.height;
+    if (width > maxDimension || height > maxDimension) {
+      const ratio = Math.min(maxDimension / width, maxDimension / height);
+      width = Math.round(width * ratio);
+      height = Math.round(height * ratio);
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#FAF9F6";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const mime = supportsWebpEncode() ? "image/webp" : "image/jpeg";
+    const dataUrl = canvas.toDataURL(mime, quality);
+    return {
+      dataUrl,
+      width,
+      height,
+      sizeKB: Math.round((dataUrl.length * 3) / 4 / 1024)
+    };
+  }
+
   /**
-   * Optimize & read uploaded image file to museum-quality DataURL
+   * Optimize & read uploaded image file to museum-quality WebP/JPEG DataURL (+ optional fast thumbnail)
    */
-  function processImageFile(file, maxDimension = 2000, quality = 0.88) {
+  function processImageFile(file, maxDimension = 1600, quality = 0.84, thumbDimension = 0) {
     return new Promise((resolve, reject) => {
       const looksLikeImg = file && (
         (file.type && file.type.startsWith("image/")) ||
@@ -175,34 +215,36 @@
         const img = new Image();
         img.onerror = () => reject(new Error("图片解码失败"));
         img.onload = () => {
-          let width = img.naturalWidth;
-          let height = img.naturalHeight;
-          if (width > maxDimension || height > maxDimension) {
-            const ratio = Math.min(maxDimension / width, maxDimension / height);
-            width = Math.round(width * ratio);
-            height = Math.round(height * ratio);
+          const main = encodeImageCanvas(img, maxDimension, quality);
+          if (thumbDimension > 0) {
+            const thumb = encodeImageCanvas(img, thumbDimension, 0.78);
+            main.thumbDataUrl = thumb.dataUrl;
+            main.thumbSizeKB = thumb.sizeKB;
           }
-          const canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext("2d");
-          ctx.fillStyle = "#FAF9F6";
-          ctx.fillRect(0, 0, width, height);
-          ctx.drawImage(img, 0, 0, width, height);
-
-          const isPng = file.type === "image/png" && file.size < 800 * 1024;
-          const mime = isPng ? "image/png" : "image/jpeg";
-          const dataUrl = canvas.toDataURL(mime, quality);
-          resolve({
-            dataUrl,
-            width,
-            height,
-            sizeKB: Math.round((dataUrl.length * 3) / 4 / 1024)
-          });
+          resolve(main);
         };
         img.src = e.target.result;
       };
       reader.readAsDataURL(file);
+    });
+  }
+
+  /**
+   * Generate a lightweight gallery thumbnail from an existing artwork URL
+   */
+  function createThumbFromUrl(imageUrl, thumbDimension = 760, quality = 0.78) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onerror = () => reject(new Error("读取原图失败"));
+      img.onload = () => {
+        try {
+          resolve(encodeImageCanvas(img, thumbDimension, quality));
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.src = imageUrl;
     });
   }
 
@@ -315,6 +357,7 @@
     savePortfolio,
     resetPortfolio,
     processImageFile,
+    createThumbFromUrl,
     exportJsonBackup,
     exportStaticDataJs,
     exportCatalogCsv,

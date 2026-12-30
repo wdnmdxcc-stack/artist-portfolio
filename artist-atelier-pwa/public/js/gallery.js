@@ -66,7 +66,7 @@
       ? `
         <div class="hero-artwork-stage" data-action="open-lightbox" data-id="${esc(heroArt.id)}">
           <div class="hero-artwork-frame">
-            <img src="${esc(heroArt.image)}" alt="${esc(heroArt.title)}" loading="eager" />
+            <img src="${esc(heroArt.thumb || heroArt.image)}" alt="${esc(heroArt.title)}" loading="eager" fetchpriority="high" decoding="async" />
           </div>
           <div class="hero-placard">
             <span class="hero-placard-title">${esc(heroArt.title)}</span>
@@ -194,7 +194,7 @@
     return `
       <article class="artwork-card" data-action="open-lightbox" data-id="${esc(art.id)}">
         <div class="artwork-canvas-wrap">
-          <img src="${esc(art.image)}" alt="${esc(art.title)}" loading="lazy" />
+          <img src="${esc(art.thumb || art.image)}" alt="${esc(art.title)}" loading="lazy" decoding="async" />
           <span class="artwork-hover-cue">进入看图室</span>
         </div>
         <div class="artwork-placard">
@@ -280,7 +280,7 @@
           <tr data-action="open-lightbox" data-id="${esc(art.id)}">
             <td>
               <div class="catalogue-thumb">
-                <img src="${esc(art.image)}" alt="${esc(art.title)}" loading="lazy" />
+                <img src="${esc(art.thumb || art.image)}" alt="${esc(art.title)}" loading="lazy" decoding="async" />
               </div>
             </td>
             <td style="font-family:var(--font-mono);font-size:12px;color:var(--ink-muted);">${esc(art.catalogNo || "—")}</td>

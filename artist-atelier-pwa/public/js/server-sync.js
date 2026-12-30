@@ -116,6 +116,9 @@
       if (art.image && art.image.startsWith("data:image/")) {
         art.image = await uploadImageDataUrl(key, art.image, "artworks");
       }
+      if (art.thumb && art.thumb.startsWith("data:image/")) {
+        art.thumb = await uploadImageDataUrl(key, art.thumb, "thumbs");
+      }
       if (Array.isArray(art.detailImages)) {
         for (let i = 0; i < art.detailImages.length; i++) {
           const item = art.detailImages[i];
